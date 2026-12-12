@@ -176,6 +176,14 @@ summary::-webkit-details-marker{display:none}
 summary::after{content:"+";font-size:24px;line-height:1;color:var(--red)}
 details[open] summary::after{content:"−"}
 details p{margin:0 0 16px;color:var(--ink2)}
+.kit{display:grid;grid-template-columns:1.1fr 1fr;gap:0;border-radius:26px;overflow:hidden;background:#5C1018;color:#fff}
+.kit .ph{background:#3a0a10 center/cover no-repeat;min-height:260px}
+.kit .tx{padding:30px clamp(20px,4vw,44px)}
+.kit .tag{display:inline-block;background:#C9A24A;color:#2a1a14;font-weight:800;font-size:13px;letter-spacing:.5px;text-transform:uppercase;padding:5px 12px;border-radius:999px}
+.kit h3{font-family:var(--display);font-size:clamp(34px,5vw,52px);line-height:.95;text-transform:uppercase;margin:12px 0 8px}
+.kit p{margin:0 0 6px;color:#F3E2C8}.kit .meta{font-size:14.5px;color:#E9D3AE;margin:10px 0 18px}
+.kit .btns{display:flex;flex-wrap:wrap;gap:10px}
+@media(max-width:760px){.kit{grid-template-columns:1fr}.kit .ph{min-height:190px}}
 .party{background:var(--red);color:#fff;border-radius:26px;padding:34px clamp(20px,4vw,48px);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:20px}
 .party h3{font-family:var(--display);font-size:clamp(32px,5vw,48px);line-height:.95;text-transform:uppercase;margin:0 0 6px}
 .party p{margin:0;color:#FBE3E6;max-width:52ch}
@@ -196,7 +204,7 @@ footer ul{list-style:none;padding:0;margin:0;display:grid;gap:6px}
   <button class="burger" id="burger" aria-label="Menu" aria-expanded="false"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
   <nav id="nav">
     <a href="#menu">Menu &amp; prices</a><a href="#outlets">Outlets</a><a href="#story">Our story</a><a href="#faq">FAQ</a>
-    <a href="kitchen/">Red Chilli Kitchen</a>
+    <a href="#kitchen">Red Chilli Kitchen</a>
     <a class="btn light" href="order/">Order online</a>
   </nav>
 </div></header>
@@ -218,6 +226,18 @@ footer ul{list-style:none;padding:0;margin:0;display:grid;gap:6px}
   <div class="stat"><b id="s-from">₹90</b><span>Fried chicken from</span></div>
   <div class="stat"><b>Cash · UPI</b><span>Easy payment</span></div>
 </div>
+
+<section id="kitchen" style="padding-bottom:0"><div class="wrap">
+  <div class="kit">
+    <div class="ph" style="background-image:url('kitchen/img/grilled.jpg')" role="img" aria-label="Grilled chicken"></div>
+    <div class="tx"><span class="tag">New · Red Chilli Kitchen</span>
+      <h3>Mandi, grill &amp; Chinese</h3>
+      <p>Arabian mandi, Al-Faham and tandoori chicken, shawarma, biryani, fried rice, noodles, dosa, parotta, fresh juices and mojitos.</p>
+      <p class="meta">ECR Nagai Round About, next to Abinayas Bakery, Thiruthuraipoondi · Open daily 12:00 pm – 11:30 pm</p>
+      <div class="btns"><a class="btn red" href="order/#rmc">Order online</a><a class="btn line" href="kitchen/" style="color:#fff">See the full menu</a></div>
+    </div>
+  </div>
+</div></section>
 
 <section id="favs"><div class="wrap">
   <span class="banner">Crowd favourites</span>

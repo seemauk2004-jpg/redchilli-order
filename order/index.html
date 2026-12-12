@@ -484,7 +484,7 @@ async function loadStoreThumbs(after){
 }
 const storePhoto=st=>st&&st.sph&&STPH[st.code+":"+st.sph]||"";
 const KI=n=>"../kitchen/img/"+n+".jpg";
-const KPHOTO_RULES=[[/pot shawarma/i,"potshawarma"],[/shawarma/i,"shawarma"],[/mandi soup|hot and sour/i,"hotsour"],[/soup/i,"soup"],[/mandi/i,"mandi"],
+const KPHOTO_RULES=[[/pot shawarma/i,"potshawarma"],[/shawarma/i,"shawarma"],[/mandi soup|hot and sour/i,"hotsour"],[/soup/i,"soup"],[/mandi/i,"grilled"],
   [/kebab/i,"kebab"],[/tandoori/i,"tandoori"],[/grill|al-faham|alfaham/i,"grilled"],[/biryani/i,"biryani"],[/noodles/i,"noodles"],[/ rice|fried rice/i,"friedrice"],
   [/manchurian|chilli chicken|garlic chicken|gobi/i,"manchurian"],[/butter chicken|paneer butter/i,"butter"],[/masala|gravy|kadai|chettinad|pallipalayam/i,"gravy"],
   [/curry/i,"curry"],[/naan/i,"naan"],[/parotta|murtaba|chapati|laappa/i,"parotta"],[/dosa|othappam/i,"dosa"],[/mojito/i,"mojito"],[/milk shake|sharjah/i,"milkshake"],
@@ -597,7 +597,7 @@ function renderHome(m){
   const cats=["All",...(st.cats||[]).filter(c=>st.items.some(i=>i.cat===c))];
   const kk=isK(st);
   const sig=kk?(cats.find(c=>/mandi/i.test(c))||"All"):(cats.find(c=>/fried chicken/i.test(c))||cats.find(c=>/chicken/i.test(c))||"All");
-  m.innerHTML=head+`<div style="background:var(--paper)"><div class="wrap" style="padding-bottom:12px"><button class="hero2" id="hero" style="background-image:url(&quot;${kk?KI("mandi"):HERO}&quot;)"><span class="k">Signature</span><b>${kk?"Arabian Mandi":"Crispy Fried Chicken"}</b><span class="cta">Order now</span></button></div></div>
+  m.innerHTML=head+`<div style="background:var(--paper)"><div class="wrap" style="padding-bottom:12px"><button class="hero2" id="hero" style="background-image:url(&quot;${kk?KI("grilled"):HERO}&quot;)"><span class="k">Signature</span><b>${kk?"Arabian Mandi":"Crispy Fried Chicken"}</b><span class="cta">Order now</span></button></div></div>
     <nav class="cats" aria-label="Menu sections"><div class="wrap" id="cats"><button class="cat vg" data-veg aria-pressed="${S.veg}"><span class="vm v" style="margin:0"></span>Veg only</button>${cats.map(c=>`<button class="cat" data-c="${esc(c)}" aria-pressed="${S.cat===c}">${esc(c)}</button>`).join("")}</div></nav>
     <div class="wrap layout"><div>
       ${!open?`<p class="warn" style="margin-top:12px">${w.on?`This store opens at ${esc(t12(w.open))}. You can look at the menu now and order then.`:"This store is not taking online orders right now. Please call "+esc(st.phone||"the shop")+"."}</p>`:""}
