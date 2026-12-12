@@ -482,7 +482,7 @@ async function loadStoreThumbs(after){
     r.forEach(d=>{if(!d.found)return;const code=d.found.name.split("/").pop().replace(/_storephoto$/,"");const st=S.stores.find(s=>s.code===code);if(st)STPH[code+":"+st.sph]=d.found.fields.j.stringValue})}
     if(after)after()}catch(e){}
 }
-const storePhoto=st=>st&&st.sph&&STPH[st.code+":"+st.sph]||"";
+const storePhoto=st=>st&&st.sph&&STPH[st.code+":"+st.sph]||(isK(st)?"../kitchen/img/store.jpg":"");
 const KI=n=>"../kitchen/img/"+n+".jpg";
 const KPHOTO_RULES=[[/pot shawarma/i,"potshawarma"],[/shawarma/i,"shawarma"],[/mandi soup|hot and sour/i,"hotsour"],[/soup/i,"soup"],[/mandi/i,"grilled"],
   [/kebab/i,"kebab"],[/tandoori/i,"tandoori"],[/grill|al-faham|alfaham/i,"grilled"],[/biryani/i,"biryani"],[/noodles/i,"noodles"],[/ rice|fried rice/i,"friedrice"],
