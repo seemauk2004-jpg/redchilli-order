@@ -484,16 +484,35 @@ async function loadStoreThumbs(after){
 }
 const storePhoto=st=>st&&st.sph&&STPH[st.code+":"+st.sph]||(isK(st)?"../kitchen/img/store.jpg":"");
 const KI=n=>"../kitchen/img/"+n+".jpg";
-const KPHOTO_RULES=[[/pot shawarma/i,"potshawarma"],[/shawarma/i,"shawarma"],[/mandi soup|hot and sour/i,"hotsour"],[/soup/i,"soup"],[/mandi/i,"grilled"],
-  [/kebab/i,"kebab"],[/tandoori/i,"tandoori"],[/grill|al-faham|alfaham/i,"grilled"],[/biryani/i,"biryani"],[/noodles/i,"noodles"],[/ rice|fried rice/i,"friedrice"],
-  [/manchurian|chilli chicken|garlic chicken|gobi/i,"manchurian"],[/butter chicken|paneer butter/i,"butter"],[/masala|gravy|kadai|chettinad|pallipalayam/i,"gravy"],
-  [/curry/i,"curry"],[/naan/i,"naan"],[/parotta|murtaba|chapati|laappa/i,"parotta"],[/dosa|othappam/i,"dosa"],[/mojito/i,"mojito"],[/milk shake|sharjah/i,"milkshake"],
-  [/juice/i,"juice"],[/ice cream|faluda/i,"icecream"],[/coffee|milo|boost|horlicks/i,"coffee"],[/tea/i,"tea"]];
+/* Red Chilli Kitchen dish photos (free Unsplash licence). First match wins, so specific names come first.
+   Photos uploaded for an item in the POS (Menu › item › photo) always replace these. */
+const KPHOTO_RULES=[
+  [/pot shawarma/i,"1530469912745-a215c6b256ea"],[/shawarma/i,"1778168199427-4e839943d20f"],
+  [/mutton mandi/i,"1631515243349-e0cb75fb8d3a"],[/mandi soup/i,"1665593998976-d957f2827fe7"],[/mandi/i,"1603496987674-79600a000f55"],
+  [/65 biryani/i,"1782541370275-6761522e39d1"],[/biryani|kuska/i,"1589302168068-964664d93dc0"],
+  [/tandoori chicken masala|butter chicken/i,"1603894584373-5ac82b2ae398"],[/tandoori/i,"1610057099431-d73a1c9d2f2f"],
+  [/al-faham|alfaham|grill/i,"1777891258069-454e66f8bedc"],[/kebab/i,"1605908580297-f3e1c02e64ff"],
+  [/noodles/i,"1789990662414-f607ba6405f3"],[/ rice\b|fried rice/i,"1603133872878-684f208fb84b"],
+  [/sweet corn/i,"1781332152789-2165582fddb6"],[/mushroom soup/i,"1759689975472-c302b63b3b71"],[/soup/i,"1665593998976-d957f2827fe7"],
+  [/paneer butter/i,"1631452180519-c014fe946bc7"],[/mushroom masala/i,"1631292784640-2b24be784d5d"],
+  [/lollipop/i,"1766589220977-143f5cba3f22"],[/crab/i,"1550586554-a5a846e56593"],[/shrimp|prawn/i,"1633504581786-316c8002b1b9"],
+  [/gobi/i,"LOCAL:manchurian"],[/chicken 65/i,"1569058279416-06af7dd70c22"],
+  [/chilli chicken|garlic chicken|manchurian/i,"1710508774177-7ac2f3492675"],
+  [/masala tea|ginger tea|^tea$/i,"1761483281417-778013dc0177"],[/masala|gravy|kadai|chettinad|pallipalayam|curry/i,"1764304733301-3a9f335f0c67"],
+  [/othappam/i,"1694849789325-914b71ab4075"],[/dosa/i,"1668236543090-82eba5ee5976"],
+  [/naan|chapati/i,"1708783741187-ff1d081d87da"],[/parotta|murtaba|laappa/i,"1683533761804-5fc12be0f684"],
+  [/omelette|egg stuff/i,"1510693206972-df098062cb71"],
+  [/blue cura/i,"1551782450-3939704166fc"],[/mojito - lemon/i,"1653542772393-71ffa417b1c4"],[/mojito/i,"1782849205997-335c93fdc6c8"],
+  [/coffee/i,"1522012188892-24beb302783d"],[/strawberry/i,"1579954115545-a95591f28bfc"],[/oreo|butterscotch/i,"1572490122747-3968b75cc699"],[/milk shake|sharjah/i,"1553787499-6f9133860278"],
+  [/orange|sweet lime/i,"1600271886742-f049cd451bba"],[/pomegranate|grape/i,"1603028769333-009800f4e059"],[/juice/i,"1497534446932-c925b458314e"],
+  [/faluda|falooda/i,"1630823186728-b17c9f82a32d"],[/ice cream/i,"1629385697093-57be2cc97fa6"],
+  [/milo|boost|horlicks/i,"1577805947697-89e18249d767"],[/coffee/i,"1522012188892-24beb302783d"],[/tea/i,"1761483281417-778013dc0177"]];
 function photoFor(i){
   if(i.ph&&WEBPH[i.id+":"+i.ph])return WEBPH[i.id+":"+i.ph];
   if(i.img&&/^https:\/\//.test(i.img))return i.img;
   if(i.img==="none")return "";
-  if(isK(S.store)){const hk=i.name+" "+i.cat;for(const [re,n] of KPHOTO_RULES)if(re.test(hk))return KI(n);return ""}
+  if(isK(S.store)){const r=KPHOTO_RULES.find(([re])=>re.test(i.name))||KPHOTO_RULES.find(([re])=>re.test(i.cat));   // dish name first, then its section
+    return r?(r[1].startsWith("LOCAL:")?KI(r[1].slice(6)):U(r[1])):""}
   const hay=i.name+" "+i.cat;
   for(const [re,id] of PHOTO_RULES)if(re.test(hay))return U(id);
   return "";
@@ -597,7 +616,7 @@ function renderHome(m){
   const cats=["All",...(st.cats||[]).filter(c=>st.items.some(i=>i.cat===c))];
   const kk=isK(st);
   const sig=kk?(cats.find(c=>/mandi/i.test(c))||"All"):(cats.find(c=>/fried chicken/i.test(c))||cats.find(c=>/chicken/i.test(c))||"All");
-  m.innerHTML=head+`<div style="background:var(--paper)"><div class="wrap" style="padding-bottom:12px"><button class="hero2" id="hero" style="background-image:url(&quot;${kk?KI("grilled"):HERO}&quot;)"><span class="k">Signature</span><b>${kk?"Arabian Mandi":"Crispy Fried Chicken"}</b><span class="cta">Order now</span></button></div></div>
+  m.innerHTML=head+`<div style="background:var(--paper)"><div class="wrap" style="padding-bottom:12px"><button class="hero2" id="hero" style="background-image:url(&quot;${kk?U("1603496987674-79600a000f55",1200,600):HERO}&quot;)"><span class="k">Signature</span><b>${kk?"Arabian Mandi":"Crispy Fried Chicken"}</b><span class="cta">Order now</span></button></div></div>
     <nav class="cats" aria-label="Menu sections"><div class="wrap" id="cats"><button class="cat vg" data-veg aria-pressed="${S.veg}"><span class="vm v" style="margin:0"></span>Veg only</button>${cats.map(c=>`<button class="cat" data-c="${esc(c)}" aria-pressed="${S.cat===c}">${esc(c)}</button>`).join("")}</div></nav>
     <div class="wrap layout"><div>
       ${!open?`<p class="warn" style="margin-top:12px">${w.on?`This store opens at ${esc(t12(w.open))}. You can look at the menu now and order then.`:"This store is not taking online orders right now. Please call "+esc(st.phone||"the shop")+"."}</p>`:""}
