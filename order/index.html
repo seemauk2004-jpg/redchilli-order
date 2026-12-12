@@ -79,6 +79,10 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .brand img{height:46px;max-width:60vw;object-fit:contain;display:block}
 .avatar{width:56px;height:56px;border-radius:50%;background:var(--red-wash);color:var(--red);display:grid;place-items:center;font-weight:800;font-size:22px;flex:none}
 .avatar svg{width:26px;height:26px}
+.brsw{display:flex;gap:6px;margin:12px 0 0;background:var(--paper);border-radius:999px;padding:4px;width:max-content;max-width:100%}
+.brsw button{border:0;background:transparent;font:inherit;font-weight:800;font-size:15px;padding:8px 14px;border-radius:999px;color:var(--red-dk);cursor:pointer;white-space:nowrap}
+.brsw button[aria-pressed="true"]{background:var(--red);color:#fff}
+.brh{margin:14px 2px 6px;display:flex;flex-direction:column}.brh b{font-size:17px}.brh span{font-size:13.5px;color:var(--muted,#6b6b6b)}
 .locchip{display:inline-flex;align-items:center;gap:8px;background:var(--red-wash);color:var(--red-dk);font-weight:800;font-size:16px;padding:9px 16px;border-radius:999px;margin:12px 0 4px;text-transform:uppercase;letter-spacing:.01em;max-width:100%}
 .locchip span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hmeta{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 0 12px}
@@ -291,6 +295,11 @@ const IC={
 const FLAME='<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.5c.6 3.3 4.8 5.9 4.8 11a4.8 4.8 0 0 1-9.6 0c0-2.6 1.3-4.3 2.8-5.6.1 1.8.9 3 2.2 3.4-.7-3.1-.6-5.8-.2-8.8z"/><path fill="#fff" d="M12 20.2a2 2 0 0 1-2-2c0-1.2.9-2 1.6-2.8.1.9.6 1.4 1.3 1.6.7.3 1.1.8 1.1 1.4a2 2 0 0 1-2 1.8z" opacity=".9"/></svg>';
 
 let CFG=null,BASE="";
+/* Red Chilli Kitchen runs its own Firebase project (red-chilli-kitchen). Its menu and orders live there;
+   customer accounts stay in the main Red Chilli project. cfgOf(store code) says which project to use. */
+let KCFG=null;const KSTORES=new Set();
+const cfgOf=code=>KSTORES.has(code)&&KCFG?KCFG:CFG;
+const isK=st=>!!(st&&(st.brand==="kitchen"||KSTORES.has(st.code)));
 const S={stores:[],store:null,cart:ls.get("cart",[]),cat:"All",q:"",veg:false,mode:ls.get("mode","pickup"),view:"home",track:null,poll:null,authMode:"login",after:null,authFrom:"home"};
 let AU=ls.get("auth",null);      // signed-in customer: {uid,id,rt,exp,email}
 let ME=AU?ls.get("me",null):null; // profile: {name,phone,email,addrs:[],orders:[]}
@@ -300,6 +309,7 @@ if(ME&&!Array.isArray(ME.addrs))ME=null; // older website versions kept a differ
 async function boot(){
   if(window.RC_CONFIG&&window.RC_CONFIG.apiKey&&!/PASTE/.test(window.RC_CONFIG.apiKey))CFG=window.RC_CONFIG;
   if(!CFG){try{const r=await fetch("/__/firebase/init.json");if(r.ok)CFG=await r.json()}catch(e){}}
+  if(window.RC_KITCHEN&&window.RC_KITCHEN.apiKey)KCFG=window.RC_KITCHEN;
   if(!CFG){$("#main").innerHTML=`<div class="wrap"><p class="empty">Online ordering is being set up. Please call the shop to order.</p></div>`;return}
   BASE=`https://firestore.googleapis.com/v1/projects/${CFG.projectId}/databases/(default)/documents`;
   $("#main").innerHTML=`<div class="wrap pg"><p class="note">Loading the menu…</p></div>`;
@@ -313,19 +323,23 @@ async function boot(){
   render();
   if(S.view==="home"&&!S.store&&S.stores.length)chooseLocation();
 }
-async function api(method,path,body,auth){
-  const url=BASE+path+(path.includes("?")?"&":"?")+"key="+encodeURIComponent(CFG.apiKey);
+async function api(method,path,body,auth,cfg){
+  cfg=cfg||CFG;const base=`https://firestore.googleapis.com/v1/projects/${cfg.projectId}/databases/(default)/documents`;
+  const url=base+path+(path.includes("?")?"&":"?")+"key="+encodeURIComponent(cfg.apiKey);
   const h={"Content-Type":"application/json"};if(auth)h.Authorization="Bearer "+await idToken();
   const r=await fetch(url,{method,headers:h,body:body?JSON.stringify(body):undefined});
   const t=await r.text();if(!r.ok)throw new Error(r.status+" "+t.slice(0,200));return t?JSON.parse(t):{};
 }
-const docName=p=>`projects/${CFG.projectId}/databases/(default)/documents/${p}`;
+const docName=(p,cfg)=>`projects/${(cfg||CFG).projectId}/databases/(default)/documents/${p}`;
 async function loadStores(){
-  try{
-    const rows=await api("POST",":runQuery",{structuredQuery:{from:[{collectionId:"public"}]}});
-    S.stores=rows.filter(x=>x.document&&x.document.fields&&x.document.fields.j).map(x=>{try{return JSON.parse(x.document.fields.j.stringValue)}catch(e){return null}}).filter(Boolean)
-      .sort((a,b)=>a.name.localeCompare(b.name));
-  }catch(e){S.stores=[];toast("Could not load the menu. Check your internet and try again.")}
+  const q={structuredQuery:{from:[{collectionId:"public"}]}};
+  const parse=rows=>rows.filter(x=>x.document&&x.document.fields&&x.document.fields.j).map(x=>{try{return JSON.parse(x.document.fields.j.stringValue)}catch(e){return null}}).filter(Boolean);
+  const [fc,kc]=await Promise.allSettled([api("POST",":runQuery",q),KCFG?api("POST",":runQuery",q,false,KCFG):Promise.resolve([])]);
+  const a=fc.status==="fulfilled"?parse(fc.value).filter(s=>s.brand!=="kitchen"):[];
+  const k=kc.status==="fulfilled"?parse(kc.value):[];
+  KSTORES.clear();k.forEach(s=>{s.brand="kitchen";KSTORES.add(s.code)});
+  S.stores=a.sort((x,y)=>x.name.localeCompare(y.name)).concat(k.sort((x,y)=>x.name.localeCompare(y.name)));
+  if(fc.status!=="fulfilled"&&kc.status!=="fulfilled")toast("Could not load the menu. Check your internet and try again.");
 }
 
 /* ---------------- customer accounts (Firebase Authentication, email + password) ----------------
@@ -454,7 +468,7 @@ let WEBPH={};
 async function loadStorePhotos(st){
   const want=st.items.filter(i=>i.ph&&i.phs&&!WEBPH[i.id+":"+i.ph]);if(!want.length)return;
   for(let k=0;k<want.length;k+=60){
-    try{const r=await api("POST",":batchGet",{documents:want.slice(k,k+60).map(i=>docName("photos/"+i.phs+"_"+i.id))});
+    try{const cf=cfgOf(st.code);const r=await api("POST",":batchGet",{documents:want.slice(k,k+60).map(i=>docName("photos/"+i.phs+"_"+i.id,cf))},false,cf);
       r.forEach(d=>{if(!d.found)return;const f=d.found.fields;const it=st.items.find(i=>i.id===f.i.stringValue);if(it)WEBPH[it.id+":"+it.ph]=f.j.stringValue});
       if(S.view==="home"&&S.store===st&&$("#list"))renderList()}catch(e){}
   }
@@ -463,20 +477,29 @@ async function loadStorePhotos(st){
 const STPH={};
 async function loadStoreThumbs(after){
   const want=S.stores.filter(s=>s.sph&&!STPH[s.code+":"+s.sph]);if(!want.length)return;
-  try{const r=await api("POST",":batchGet",{documents:want.map(s=>docName("photos/"+s.code+"_storephoto"))});
-    r.forEach(d=>{if(!d.found)return;const code=d.found.name.split("/").pop().replace(/_storephoto$/,"");const st=S.stores.find(s=>s.code===code);if(st)STPH[code+":"+st.sph]=d.found.fields.j.stringValue});
+  const sets=[[CFG,want.filter(s=>!isK(s))],[KCFG,want.filter(s=>isK(s))]].filter(x=>x[0]&&x[1].length);
+  try{for(const [cf,ws] of sets){const r=await api("POST",":batchGet",{documents:ws.map(s=>docName("photos/"+s.code+"_storephoto",cf))},false,cf);
+    r.forEach(d=>{if(!d.found)return;const code=d.found.name.split("/").pop().replace(/_storephoto$/,"");const st=S.stores.find(s=>s.code===code);if(st)STPH[code+":"+st.sph]=d.found.fields.j.stringValue})}
     if(after)after()}catch(e){}
 }
 const storePhoto=st=>st&&st.sph&&STPH[st.code+":"+st.sph]||"";
+const KI=n=>"../kitchen/img/"+n+".jpg";
+const KPHOTO_RULES=[[/pot shawarma/i,"potshawarma"],[/shawarma/i,"shawarma"],[/mandi soup|hot and sour/i,"hotsour"],[/soup/i,"soup"],[/mandi/i,"mandi"],
+  [/kebab/i,"kebab"],[/tandoori/i,"tandoori"],[/grill|al-faham|alfaham/i,"grilled"],[/biryani/i,"biryani"],[/noodles/i,"noodles"],[/ rice|fried rice/i,"friedrice"],
+  [/manchurian|chilli chicken|garlic chicken|gobi/i,"manchurian"],[/butter chicken|paneer butter/i,"butter"],[/masala|gravy|kadai|chettinad|pallipalayam/i,"gravy"],
+  [/curry/i,"curry"],[/naan/i,"naan"],[/parotta|murtaba|chapati|laappa/i,"parotta"],[/dosa|othappam/i,"dosa"],[/mojito/i,"mojito"],[/milk shake|sharjah/i,"milkshake"],
+  [/juice/i,"juice"],[/ice cream|faluda/i,"icecream"],[/coffee|milo|boost|horlicks/i,"coffee"],[/tea/i,"tea"]];
 function photoFor(i){
   if(i.ph&&WEBPH[i.id+":"+i.ph])return WEBPH[i.id+":"+i.ph];
   if(i.img&&/^https:\/\//.test(i.img))return i.img;
   if(i.img==="none")return "";
+  if(isK(S.store)){const hk=i.name+" "+i.cat;for(const [re,n] of KPHOTO_RULES)if(re.test(hk))return KI(n);return ""}
   const hay=i.name+" "+i.cat;
   for(const [re,id] of PHOTO_RULES)if(re.test(hay))return U(id);
   return "";
 }
-const logoSrc=()=>(S.store&&S.store.logo)||(S.stores.find(s=>s.logo)||{}).logo||"";
+const logoSrc=()=>isK(S.store)?(S.store.logo||""):(S.store&&S.store.logo)||(S.stores.find(s=>s.logo&&!isK(s))||{}).logo||"";
+const brandSub=()=>isK(S.store)?"Kitchen":"Fried Chicken";
 
 /* ---------------- navigation ---------------- */
 function go(view){clearInterval(S.poll);S.view=view;if(view!=="status"&&location.hash.startsWith("#o-"))history.replaceState(null,"",S.store?"#"+S.store.code:"#");render();scrollTo(0,0)}
@@ -485,7 +508,7 @@ function render(){
   $("#nav").hidden=S.view==="auth";document.querySelector(".top").hidden=S.view==="auth";
   const tab=S.view==="status"?"orders":S.view==="store"?"home":S.view;
   document.querySelectorAll("[data-tab]").forEach(b=>{if(b.dataset.tab===tab)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
-  const h=$("#home");const lg=logoSrc();h.innerHTML=lg?`<img src="${esc(lg)}" alt="Red Chilli" style="height:42px;max-width:40vw;object-fit:contain;display:block">`:`Red Chilli<small>Fried Chicken</small>`;
+  const h=$("#home");const lg=logoSrc();h.innerHTML=lg?`<img src="${esc(lg)}" alt="Red Chilli" style="height:42px;max-width:40vw;object-fit:contain;display:block">`:`Red Chilli<small>${brandSub()}</small>`;
   if(S.view==="auth")return renderAuth(m);
   if(S.view==="home")return renderHome(m);
   if(S.view==="store")return renderStore(m);
@@ -501,7 +524,7 @@ function authDone(){ls.set("guest",true);const a=S.after;S.after=null;S.view=S.a
   if(S.view==="home"&&!S.store&&S.stores.length)chooseLocation();if(a)a()}
 function renderAuth(m){
   const lg=logoSrc(),mode=S.authMode;
-  const head=`<div class="au-logo">${lg?`<img src="${esc(lg)}" alt="">`:FLAME}</div><h1 class="au-brand">Red Chilli</h1><p class="au-tag">Fried Chicken • Pizza • Combos</p>`;
+  const head=`<div class="au-logo">${lg?`<img src="${esc(lg)}" alt="">`:FLAME}</div><h1 class="au-brand">Red Chilli</h1><p class="au-tag">${hasBoth()?"Fried Chicken • Mandi • Biryani • Chinese":"Fried Chicken • Pizza • Combos"}</p>`;
   const pwf=(id,ph,ac)=>`<label class="ifl">${IC.lock}<input id="${id}" type="password" placeholder="${ph}" autocomplete="${ac}" aria-label="${ph}"><button type="button" class="eye" data-eye="${id}" aria-label="Show password">${IC.eye}</button></label>`;
   let body;
   if(mode==="signup")body=`<h2>Create your account</h2><p class="sub">Order faster and track every order</p>
@@ -550,7 +573,7 @@ function renderAuth(m){
 function pickStore(code,quiet){
   const st=S.stores.find(s=>s.code===code);if(!st)return;
   if(S.store&&S.store.code!==code&&S.cart.length){S.cart=[];saveCart();if(!quiet)toast("Your cart was cleared for the new store")}
-  S.store=st;ls.set("store",code);S.cat="All";S.q="";
+  S.store=st;ls.set("store",code);ls.set(isK(st)?"storeK":"storeF",code);S.cat="All";S.q="";
   const w=st.web||{};if(S.mode==="delivery"&&!w.delivery)S.mode="pickup";if(S.mode==="pickup"&&!w.pickup&&w.delivery)S.mode="delivery";
   if(!location.hash.startsWith("#o-"))history.replaceState(null,"","#"+code);
   loadStorePhotos(st);
@@ -564,25 +587,27 @@ function renderHome(m){
   const head=`<section class="hh"><div class="wrap">
     <div class="hh-row"><div class="grow"><p class="hello">Hello${firstName()?", "+esc(firstName()):""}!</p><h1 class="brand">${lg?`<img src="${esc(lg)}" alt="Red Chilli">`:"Red Chilli"}</h1></div>
       <button class="avatar" id="toacct" aria-label="Account">${initial()}</button></div>
+    ${hasBoth()?`<div class="brsw" role="group" aria-label="Choose restaurant"><button data-br="fc" aria-pressed="${!!st&&!isK(st)}">🍗 Fried Chicken</button><button data-br="kitchen" aria-pressed="${isK(st)}">🍛 Kitchen · Mandi</button></div>`:""}
     <button class="locchip" id="loc" aria-label="Choose store">${IC.pin}<span>${st?esc(st.name):"Choose your store"}</span>${IC.down}</button>
     ${st?`<div class="hmeta">${badge(st)}<div class="mode" role="group" aria-label="Pickup or delivery">${(st.web||{}).pickup?`<button data-m="pickup" aria-pressed="${S.mode==="pickup"}">Pickup</button>`:""}${(st.web||{}).delivery?`<button data-m="delivery" aria-pressed="${S.mode==="delivery"}">Delivery${st.web.dchg?" · "+inr(st.web.dchg):""}</button>`:""}</div></div>`:""}
   </div></section>`;
-  if(!st){m.innerHTML=head+`<div class="wrap"><div class="pick"><p>${S.stores.length?"Choose your nearest Red Chilli to see its menu and prices.":"No stores are taking online orders right now. Please call the shop to order."}</p>${S.stores.length?`<button class="btn" id="pick1">Choose store</button>`:""}</div></div>`;
-    $("#loc").onclick=chooseLocation;$("#toacct").onclick=()=>go("account");if($("#pick1"))$("#pick1").onclick=chooseLocation;return}
+  if(!st){m.innerHTML=head+`<div class="wrap"><div class="pick"><p>${S.stores.length?(hasBoth()?"Order crispy fried chicken from your nearest Red Chilli, or mandi, grill, biryani and Chinese from Red Chilli Kitchen.":"Choose your nearest Red Chilli to see its menu and prices."):"No stores are taking online orders right now. Please call the shop to order."}</p>${S.stores.length?`<button class="btn" id="pick1">Choose store</button>`:""}</div></div>`;
+    $("#loc").onclick=chooseLocation;$("#toacct").onclick=()=>go("account");if($("#pick1"))$("#pick1").onclick=chooseLocation;bindBrand(m);return}
   const w=st.web||{},open=isOpen(st);
   const cats=["All",...(st.cats||[]).filter(c=>st.items.some(i=>i.cat===c))];
-  const sig=cats.find(c=>/fried chicken/i.test(c))||cats.find(c=>/chicken/i.test(c))||"All";
-  m.innerHTML=head+`<div style="background:var(--paper)"><div class="wrap" style="padding-bottom:12px"><button class="hero2" id="hero" style="background-image:url(&quot;${HERO}&quot;)"><span class="k">Signature</span><b>Crispy Fried Chicken</b><span class="cta">Order now</span></button></div></div>
+  const kk=isK(st);
+  const sig=kk?(cats.find(c=>/mandi/i.test(c))||"All"):(cats.find(c=>/fried chicken/i.test(c))||cats.find(c=>/chicken/i.test(c))||"All");
+  m.innerHTML=head+`<div style="background:var(--paper)"><div class="wrap" style="padding-bottom:12px"><button class="hero2" id="hero" style="background-image:url(&quot;${kk?KI("mandi"):HERO}&quot;)"><span class="k">Signature</span><b>${kk?"Arabian Mandi":"Crispy Fried Chicken"}</b><span class="cta">Order now</span></button></div></div>
     <nav class="cats" aria-label="Menu sections"><div class="wrap" id="cats"><button class="cat vg" data-veg aria-pressed="${S.veg}"><span class="vm v" style="margin:0"></span>Veg only</button>${cats.map(c=>`<button class="cat" data-c="${esc(c)}" aria-pressed="${S.cat===c}">${esc(c)}</button>`).join("")}</div></nav>
     <div class="wrap layout"><div>
       ${!open?`<p class="warn" style="margin-top:12px">${w.on?`This store opens at ${esc(t12(w.open))}. You can look at the menu now and order then.`:"This store is not taking online orders right now. Please call "+esc(st.phone||"the shop")+"."}</p>`:""}
       ${S.mode==="delivery"&&w.area?`<p class="note" style="margin:10px 2px 0">Delivery ${esc(w.area)}${w.min?" · minimum order "+inr(w.min):""}</p>`:""}
-      <input class="search" id="q" type="search" placeholder="Search: wings, bucket, pizza…" value="${esc(S.q)}" aria-label="Search the menu" style="margin-top:12px">
+      <input class="search" id="q" type="search" placeholder="${kk?"Search: mandi, biryani, shawarma…":"Search: wings, bucket, pizza…"}" value="${esc(S.q)}" aria-label="Search the menu" style="margin-top:12px">
       <div id="list"></div>
       <footer>${esc(st.shop||"Red Chilli")} · ${esc(st.addr||"")} · <a href="../privacy.html">Privacy policy</a><br>Prices include GST. Pay by cash or UPI when you collect or receive your order.<br>Food photos are for illustration only; actual servings may look different. Photos: <a href="https://unsplash.com" target="_blank" rel="noopener">Unsplash</a>.</footer>
     </div>
     <aside class="cart" id="cartside" aria-label="Your order"></aside></div>`;
-  renderList();renderCart();
+  renderList();renderCart();bindBrand(m);
   $("#loc").onclick=chooseLocation;$("#toacct").onclick=()=>go("account");
   $("#hero").onclick=()=>{S.cat=sig;S.q="";render();const c=$(".cats");if(c)c.scrollIntoView({behavior:"smooth"})};
   const md=m.querySelector(".mode");if(md)md.onclick=e=>{const b=e.target.closest("[data-m]");if(!b)return;S.mode=b.dataset.m;ls.set("mode",S.mode);render()};
@@ -591,27 +616,41 @@ function renderHome(m){
     S.cat=b.dataset.c;S.q="";$("#q").value="";$("#cats").querySelectorAll("[data-c]").forEach(x=>x.setAttribute("aria-pressed",x===b));renderList()};
   $("#q").oninput=e=>{S.q=e.target.value;renderList()};
 }
+/* two restaurants in one app: Red Chilli Fried Chicken (4 stores) and Red Chilli Kitchen */
+const hasBoth=()=>S.stores.some(isK)&&S.stores.some(s=>!isK(s));
+function bindBrand(m){const sw=m.querySelector(".brsw");if(!sw)return;
+  sw.onclick=e=>{const b=e.target.closest("[data-br]");if(!b)return;const k=b.dataset.br==="kitchen";
+    if(S.store&&isK(S.store)===k)return;
+    const list=S.stores.filter(s=>isK(s)===k);if(!list.length)return;
+    const last=ls.get(k?"storeK":"storeF",null);const pick=list.find(s=>s.code===last)||(list.length===1?list[0]:null);
+    if(pick){pickStore(pick.code);toast("Showing the "+pick.name+" menu");render()}else chooseLocation(k?"kitchen":"fc")}}
 function qtyOf(id){return S.cart.filter(l=>l.id===id).reduce((a,l)=>a+l.qty,0)}
 function renderList(){
   const st=S.store,q=S.q.trim().toLowerCase();
   let items=st.items.filter(i=>(q?i.name.toLowerCase().includes(q):(S.cat==="All"||i.cat===S.cat))&&(!S.veg||i.veg));
   const byCat={};items.forEach(i=>(byCat[i.cat]=byCat[i.cat]||[]).push(i));
   const order=(st.cats||[]).filter(c=>byCat[c]);Object.keys(byCat).forEach(c=>{if(!order.includes(c))order.push(c)});
-  $("#list").innerHTML=items.length?order.map(c=>`<div class="banner">${esc(c)}</div><div class="items">${byCat[c].map(i=>{const q2=qtyOf(i.id),g=groupsFor(i).length;
+  $("#list").innerHTML=items.length?order.map(c=>`<div class="banner">${esc(c)}</div><div class="items">${byCat[c].map(i=>{const q2=qtyOf(i.id),g=groupsFor(i).length||hasVars(i);
+    const prc=hasVars(i)?(i.vars.length>1?"from ":"")+inr(fromPrice(i)):inr(i.price);
+    const optl=hasVars(i)?esc(i.vars.map(v=>v.n).join(" · ")):"Choices available";
     const ctl=!i.avail?`<span class="note soldout">Sold out</span>`:q2&&!g?`<span class="step"><button data-m="${i.id}" aria-label="Remove one">−</button><span class="num">${q2}</span><button data-p="${i.id}" aria-label="Add one">+</button></span>`:`<button class="add" data-a="${i.id}">${q2?"Add more":"Add"}</button>`;
     const ph=photoFor(i);
-    return ph?`<div class="it ph ${i.avail?"":"off"}"><div><div class="nm"><span class="vm ${i.veg?"v":"n"}" role="img" aria-label="${i.veg?"Veg":"Non-veg"}"></span><span>${esc(i.name)}</span></div><div class="pr num" style="margin-top:4px">${inr(i.price)}</div>${g?`<div class="opt">Choices available</div>`:""}</div>
+    return ph?`<div class="it ph ${i.avail?"":"off"}"><div><div class="nm"><span class="vm ${i.veg?"v":"n"}" role="img" aria-label="${i.veg?"Veg":"Non-veg"}"></span><span>${esc(i.name)}</span></div><div class="pr num" style="margin-top:4px">${prc}</div>${g?`<div class="opt">${optl}</div>`:""}</div>
       <div class="pic"><img src="${esc(ph)}" alt="" loading="lazy" decoding="async" width="140" height="110" onerror="this.removeAttribute('src')">${ctl}</div></div>`
-    :`<div class="it ${i.avail?"":"off"}"><div><div class="nm"><span class="vm ${i.veg?"v":"n"}" role="img" aria-label="${i.veg?"Veg":"Non-veg"}"></span><span>${esc(i.name)}</span></div>${g?`<div class="opt">Choices available</div>`:""}</div>
-    <div style="display:flex;align-items:center;gap:12px"><span class="pr num">${inr(i.price)}</span>${ctl}</div></div>`}).join("")}</div>`).join("")
+    :`<div class="it ${i.avail?"":"off"}"><div><div class="nm"><span class="vm ${i.veg?"v":"n"}" role="img" aria-label="${i.veg?"Veg":"Non-veg"}"></span><span>${esc(i.name)}</span></div>${g?`<div class="opt">${optl}</div>`:""}</div>
+    <div style="display:flex;align-items:center;gap:12px"><span class="pr num">${prc}</span>${ctl}</div></div>`}).join("")}</div>`).join("")
     :`<p class="empty">${S.q?`Nothing matches “${esc(S.q)}”. Try another word.`:"No items here. Try another section."}</p>`;
   $("#list").onclick=e=>{const b=e.target.closest("button");if(!b)return;const id=b.dataset.a||b.dataset.p||b.dataset.m;const it=S.store.items.find(i=>i.id===id);if(!it)return;
-    if(b.dataset.m){const l=S.cart.find(x=>x.id===id&&!x.opts.length);if(l){l.qty--;if(!l.qty)S.cart=S.cart.filter(x=>x!==l)}saveCart();renderList();renderCart();return}
-    if(groupsFor(it).length)return pickOptions(it);addToCart(it,1,[],0)};
+    if(b.dataset.m){const l=S.cart.find(x=>x.id===id&&!x.opts.length&&!x.v);if(l){l.qty--;if(!l.qty)S.cart=S.cart.filter(x=>x!==l)}saveCart();renderList();renderCart();return}
+    if(groupsFor(it).length||hasVars(it))return pickOptions(it);addToCart(it,1,[],0)};
 }
-function addToCart(it,qty,opts,ab){
-  const key=opts.join("|");const l=S.cart.find(x=>x.id===it.id&&x.opts.join("|")===key);
-  if(l)l.qty+=qty;else S.cart.push({id:it.id,name:it.name,opts,ab,price:+it.price+ab,qty});
+/* portions: Chicken Mandi Quarter / Half / Full etc. each with its own price */
+const hasVars=it=>!!(it&&it.vars&&it.vars.length);
+const varPrice=(it,v)=>{const x=hasVars(it)&&v?it.vars.find(y=>y.n===v):null;return x?+x.p:+it.price};
+const fromPrice=it=>hasVars(it)?Math.min(...it.vars.map(v=>+v.p)):+it.price;
+function addToCart(it,qty,opts,ab,v){
+  v=v||"";const key=opts.join("|");const l=S.cart.find(x=>x.id===it.id&&(x.v||"")===v&&x.opts.join("|")===key);
+  if(l)l.qty+=qty;else S.cart.push(Object.assign({id:it.id,name:it.name+(v?" - "+v:""),opts,ab,price:varPrice(it,v)+ab,qty},v?{v}:{}));
   saveCart();if($("#list"))renderList();renderCart();
 }
 function saveCart(){ls.set("cart",S.cart)}
@@ -642,12 +681,15 @@ function renderCart(){
 }
 
 /* ---------------- choose location + store details ---------------- */
-function chooseLocation(){
+function chooseLocation(only){
+  only=typeof only==="string"?only:"";
   const draw=()=>{const cur=S.store&&S.store.code;
-    sheet(`<h3 class="sh-t">Choose location</h3><p class="note" style="font-size:15.5px;margin:4px 0 12px">Menu availability, delivery, and orders are tied to this branch.</p>
-    ${S.stores.map(st=>{const sel=st.code===cur,ph=storePhoto(st);return `<div class="locrow ${sel?"sel":""}">
+    const groups=hasBoth()?[["Red Chilli Fried Chicken","Fried chicken, burgers, pizza",S.stores.filter(s=>!isK(s))],["Red Chilli Kitchen","Mandi, grill, biryani, Chinese",S.stores.filter(isK)]]
+      .filter(g=>!only||(only==="kitchen")===(g[0]==="Red Chilli Kitchen")):[["","",S.stores]];
+    sheet(`<h3 class="sh-t">Choose ${hasBoth()?"restaurant":"location"}</h3><p class="note" style="font-size:15.5px;margin:4px 0 12px">Menu availability, delivery, and orders are tied to this branch.</p>
+    ${groups.map(([gt,gs,list])=>(gt?`<p class="brh"><b>${gt}</b><span>${gs}</span></p>`:"")+list.map(st=>{const sel=st.code===cur,ph=storePhoto(st);return `<div class="locrow ${sel?"sel":""}">
       <button class="lr-main" data-s="${esc(st.code)}" aria-pressed="${sel}"><span class="rdot"></span>${ph?`<img class="lr-th" src="${esc(ph)}" alt="">`:""}<span class="lr-tx"><b>${esc(st.name)}</b>${st.addr?`<span>${esc(st.addr)}</span>`:""}${st.phone?`<span class="num">📞 ${esc(st.phone)}</span>`:""}<span style="margin-top:4px">${badge(st)}</span></span>${sel?`<span class="tick">${IC.check}</span>`:""}</button>
-      <div class="lr-act">${st.phone?`<a class="pill call" href="tel:${esc(telOf(st.phone))}">${IC.phone}Call</a>`:""}<a class="pill dir" href="${esc(dirUrl(st))}" target="_blank" rel="noopener">${IC.nav}Directions</a></div></div>`}).join("")}
+      <div class="lr-act">${st.phone?`<a class="pill call" href="tel:${esc(telOf(st.phone))}">${IC.phone}Call</a>`:""}<a class="pill dir" href="${esc(dirUrl(st))}" target="_blank" rel="noopener">${IC.nav}Directions</a></div></div>`}).join("")).join("")}
     ${S.store?`<button class="viewst" id="vst">${IC.shop}View ${esc(S.store.name)} store details ›</button>`:""}`);
     $("#modal").querySelector(".sheet").onclick=e=>{const b=e.target.closest("button");if(!b)return;
       if(b.dataset.s){const ch=!S.store||S.store.code!==b.dataset.s;pickStore(b.dataset.s);if(ch)toast("Showing the "+S.store.name+" menu");closeSheet();if(S.view!=="home")S.view="home";render();return}
@@ -689,16 +731,20 @@ function ask(title,msg,ok,fn,pwNeeded){
 
 function pickOptions(it){
   const gs=groupsFor(it);const sel=gs.map(g=>g.multi?[]:(g.req?[0]:[]));let qty=1;
-  const price=()=>{let p=+it.price;gs.forEach((g,gi)=>sel[gi].forEach(ci=>p+=+g.choices[ci].p||0));return p};
+  const V=hasVars(it)?it.vars:[];let vi=V.length===1?0:-1;
+  const price=()=>{let p=vi>=0?+V[vi].p:+it.price;gs.forEach((g,gi)=>sel[gi].forEach(ci=>p+=+g.choices[ci].p||0));return p};
   const draw=()=>{sheet(`<div class="hd"><h3>${esc(it.name)}</h3><button class="x" data-x aria-label="Close">×</button></div>
+    ${V.length?`<div class="grp"><div class="gl">Portion <span>· choose one</span></div>${V.map((v,i)=>`<button class="ch" data-v="${i}" aria-pressed="${vi===i}">${esc(v.n)} · ${inr(v.p)}</button>`).join("")}</div>`:""}
     ${gs.map((g,gi)=>`<div class="grp"><div class="gl">${esc(g.name)} <span>${g.multi?"· choose any":g.req?"· choose one":"· optional"}</span></div>${g.choices.map((c,ci)=>`<button class="ch" data-g="${gi}" data-c="${ci}" aria-pressed="${sel[gi].includes(ci)}">${esc(c.n)}${+c.p?" +"+inr(c.p):""}</button>`).join("")}</div>`).join("")}
     <div style="display:flex;align-items:center;gap:12px;margin:16px 0"><span style="flex:1;font-weight:700">Quantity</span><span class="step"><button id="qm" aria-label="Less">−</button><span class="num">${qty}</span><button id="qp" aria-label="More">+</button></span></div>
-    <button class="btn" id="oadd">Add ${qty>1?qty+" for ":""}${inr(price()*qty)}</button>`);
+    <button class="btn" id="oadd" ${V.length&&vi<0?"disabled":""}>${V.length&&vi<0?"Choose a portion":"Add "+(qty>1?qty+" for ":"")+inr(price()*qty)}</button>`);
     $("#modal").querySelector(".sheet").onclick=e=>{const b=e.target.closest("button");if(!b)return;
       if(b.hasAttribute("data-x"))return closeSheet();
+      if(b.dataset.v!=null){vi=+b.dataset.v;draw();return}
       if(b.dataset.g!=null){const gi=+b.dataset.g,ci=+b.dataset.c,g=gs[gi];if(g.multi){const i=sel[gi].indexOf(ci);i>=0?sel[gi].splice(i,1):sel[gi].push(ci)}else sel[gi]=(sel[gi][0]===ci&&!g.req)?[]:[ci];draw()}
       if(b.id==="qm"){qty=Math.max(1,qty-1);draw()}if(b.id==="qp"){qty++;draw()}
-      if(b.id==="oadd"){const opts=[];let ab=0;gs.forEach((g,gi)=>sel[gi].forEach(ci=>{opts.push(g.choices[ci].n);ab+=+g.choices[ci].p||0}));closeSheet();addToCart(it,qty,opts,ab);toast("Added "+it.name)}}};
+      if(b.id==="oadd"){if(V.length&&vi<0)return;const opts=[];let ab=0;gs.forEach((g,gi)=>sel[gi].forEach(ci=>{opts.push(g.choices[ci].n);ab+=+g.choices[ci].p||0}));closeSheet();
+        const v=vi>=0?V[vi].n:"";addToCart(it,qty,opts,ab,v);toast("Added "+it.name+(v?" - "+v:""))}}};
   draw();
 }
 
@@ -775,10 +821,10 @@ function checkout(){
     if(!isOpen(S.store))return $("#ferr").textContent="The store has just closed. Please call the shop.";
     $("#place").disabled=true;$("#place").textContent="Placing order…";
     const id=Array.from(crypto.getRandomValues(new Uint8Array(14)),b=>"abcdefghijkmnpqrstuvwxyz23456789"[b%32]).join("");
-    const lines=S.cart.map(l=>({id:l.id,name:l.name,opts:l.opts,ab:l.ab,price:l.price,qty:l.qty}));
+    const lines=S.cart.map(l=>Object.assign({id:l.id,name:l.name,opts:l.opts,ab:l.ab,price:l.price,qty:l.qty},l.v?{v:l.v}:{}));
     const ord={id,store:S.store.code,uid:AU.uid,name,phone,mode:S.mode,addr:ad?adrText(ad):"",addrLabel:ad?ad.label:"",loc:ad&&ad.loc||"",note,pay,lines,sub:t.sub,dchg:t.d,total:t.total,t:Date.now(),status:"new"};
     try{
-      await api("POST",`/online/${S.store.code}/orders?documentId=${id}`,{fields:{j:{stringValue:JSON.stringify(ord)},st:{stringValue:"new"},u:{integerValue:String(Date.now())},t:{integerValue:String(Date.now())}}});
+      await api("POST",`/online/${S.store.code}/orders?documentId=${id}`,{fields:{j:{stringValue:JSON.stringify(ord)},st:{stringValue:"new"},u:{integerValue:String(Date.now())},t:{integerValue:String(Date.now())}}},false,cfgOf(S.store.code));
       ME.orders.unshift({id,code:S.store.code,store:S.store.name,t:ord.t,total:t.total,mode:S.mode,lines});ME.orders=ME.orders.slice(0,30);
       if(!ME.name)ME.name=name;if(!ME.phone)ME.phone=phone;
       saveMe().catch(()=>{});
@@ -795,7 +841,7 @@ async function showStatus(code,id){
   closeSheet();clearInterval(S.poll);S.view="status";S.track={code,id};history.replaceState(null,"","#o-"+code+"-"+id);render();scrollTo(0,0);
   const m=$("#main");m.innerHTML=`<div class="wrap status"><div class="st-card"><p class="note">Loading your order…</p></div></div>`;
   const load=async()=>{
-    try{const d=await api("GET",`/online/${code}/orders/${id}`);const o=JSON.parse(d.fields.j.stringValue);const st=S.stores.find(s=>s.code===code)||{name:code,phone:""};
+    try{const d=await api("GET",`/online/${code}/orders/${id}`,null,false,cfgOf(code));const o=JSON.parse(d.fields.j.stringValue);const st=S.stores.find(s=>s.code===code)||{name:code,phone:""};
       if(S.view!=="status")return;
       const flow=FLOW[o.mode]||FLOW.pickup;const idx=flow.findIndex(f=>f[0]===o.status);
       const head=o.status==="rejected"?"Order not accepted":o.status==="done"?"Enjoy your meal":idx<=0?"Waiting for the shop":flow[idx][1];
@@ -834,15 +880,17 @@ function renderOrders(m){
     if(b.dataset.o){const [c,id]=b.dataset.o.split("|");showStatus(c,id)}
     if(b.dataset.re)reorder(list.find(o=>o.id===b.dataset.re))};
   const want=list.slice(0,10).filter(o=>!["done","rejected"].includes(ORDST[o.id]));
-  if(want.length)api("POST",":batchGet",{documents:want.map(o=>docName(`online/${o.code}/orders/${o.id}`))}).then(r=>{let ch=false;
+  const sets=[[CFG,want.filter(o=>!KSTORES.has(o.code))],[KCFG,want.filter(o=>KSTORES.has(o.code))]].filter(x=>x[0]&&x[1].length);
+  sets.forEach(([cf,ws])=>api("POST",":batchGet",{documents:ws.map(o=>docName(`online/${o.code}/orders/${o.id}`,cf))},false,cf).then(r=>{let ch=false;
     r.forEach(d=>{if(!d.found)return;const id=d.found.name.split("/").pop();const s=d.found.fields.st&&d.found.fields.st.stringValue;if(s&&ORDST[id]!==s){ORDST[id]=s;ch=true}});
-    if(ch&&S.view==="orders")renderOrders(m)}).catch(()=>{});
+    if(ch&&S.view==="orders")renderOrders(m)}).catch(()=>{}));
 }
 function reorder(o){
   if(!o)return;const st=S.stores.find(s=>s.code===o.code);if(!st)return toast("This store is not taking online orders now.");
   pickStore(o.code,true);S.cart=[];let miss=0;
   o.lines.forEach(l=>{const it=st.items.find(i=>i.id===l.id);if(!it||!it.avail){miss++;return}
-    S.cart.push({id:it.id,name:it.name,opts:l.opts||[],ab:+l.ab||0,price:+it.price+(+l.ab||0),qty:l.qty})});
+    if(l.v&&!(hasVars(it)&&it.vars.some(x=>x.n===l.v))){miss++;return}
+    S.cart.push(Object.assign({id:it.id,name:it.name+(l.v?" - "+l.v:""),opts:l.opts||[],ab:+l.ab||0,price:varPrice(it,l.v)+(+l.ab||0),qty:l.qty},l.v?{v:l.v}:{}))});
   saveCart();go("home");toast(miss?`Added to cart. ${miss} item${miss>1?"s are":" is"} not available today.`:"Added to cart. Check and place your order.");
 }
 
